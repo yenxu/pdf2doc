@@ -199,3 +199,11 @@ def test_number_in_the_body_is_not_a_page_number():
 def test_table_continued_at_page_top_is_not_furniture():
     d = normalize(doc(para("Once at the top", top=30), para("Other", 2, 30)))
     assert len(d.blocks) == 2
+
+
+def test_middle_dot_is_a_bullet_as_marker_but_not_inside_text():
+    # Docling reports "•" as "·", which is also the multiplication sign in units.
+    d = normalize(doc(item("steel", marker="·"), para("· wood"), para("A moment of 5 N · m")))
+    assert [(text_of(b), getattr(b, "marker", None)) for b in d.blocks] == [
+        ("steel", "•"), ("wood", "•"), ("A moment of 5 N · m", None),
+    ]  # fmt: skip

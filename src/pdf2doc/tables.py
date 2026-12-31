@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 from dataclasses import replace
+from statistics import median
 
 from pdf2doc.model import Block, Cell, Document, Run, Runs, Table, plain, slice_runs, strip_runs
 from pdf2doc.symbols import BULLET, BULLETS, is_bullet
@@ -142,3 +143,63 @@ def _header(table: Table) -> list[list[tuple[int, str]]]:
         [(c.col, " ".join(plain(c.runs).split())) for c in table.cells if c.row == row]
         for row in rows
     ]
+
+
+def fill_gaps(doc: Document) -> Document:
+    """Give every grid position a cell: a missing one shifts the rest of its row in HTML."""
+    return replace(doc, blocks=tuple(_fill(b) if isinstance(b, Table) else b for b in doc.blocks))
+
+
+def _fill(table: Table) -> Table:
+    gaps = {(r, c) for r in range(table.rows) for c in range(table.cols)} - _covered(table.cells)
+    if not gaps:
+        return table
+    middles = _row_middles(table)
+    cells = []
+    for cell in table.cells:
+        cell = _regain_span(cell, gaps, middles)
+        gaps -= _covered((cell,))
+        cells.append(cell)
+    header_rows = {c.row for c in table.cells if c.header}
+    empty = [Cell(r, c, (), header=r in header_rows) for r, c in sorted(gaps)]
+    return replace(table, cells=(*cells, *empty))
+
+
+def _regain_span(cell: Cell, gaps: set[tuple[int, int]], middles: dict[int, float]) -> Cell:
+    """A label centred over two rows is reported in one of them, with a gap in the other.
+
+    Its height on the page shows it: it sits between the two rows, not in line with either.
+    """
+    if cell.rowspan > 1 or cell.source is None or cell.row not in middles:
+        return cell
+    middle = (cell.source.top + cell.source.bottom) / 2
+    for other in (cell.row - 1, cell.row + 1):
+        if other not in middles or any(
+            (other, c) not in gaps for c in range(cell.col, cell.col + cell.colspan)
+        ):
+            continue
+        # 0 is in line with its own row, 1 with the other one.
+        shift = (middle - middles[cell.row]) / (middles[other] - middles[cell.row] or 1)
+        if 0.25 <= shift <= 0.75:
+            return replace(cell, row=min(cell.row, other), rowspan=2)
+    return cell
+
+
+def _row_middles(table: Table) -> dict[int, float]:
+    # A joined table has rows on two pages, where heights cannot be compared.
+    if len({s.page for s in table.sources}) > 1:
+        return {}
+    found: dict[int, list[float]] = defaultdict(list)
+    for c in table.cells:
+        if c.rowspan == 1 and c.source:
+            found[c.row].append((c.source.top + c.source.bottom) / 2)
+    return {row: median(values) for row, values in found.items()}
+
+
+def _covered(cells: tuple[Cell, ...]) -> set[tuple[int, int]]:
+    return {
+        (r, k)
+        for c in cells
+        for r in range(c.row, c.row + c.rowspan)
+        for k in range(c.col, c.col + c.colspan)
+    }

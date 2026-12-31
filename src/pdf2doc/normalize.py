@@ -26,8 +26,8 @@ from pdf2doc.model import (
     text_of,
 )
 from pdf2doc.numbering import heading_number, looks_like_address
-from pdf2doc.symbols import BULLET, BULLETS
-from pdf2doc.tables import fold_bullet_columns, join_split_tables
+from pdf2doc.symbols import BULLET, BULLETS, MIDDLE_DOT, is_bullet
+from pdf2doc.tables import fill_gaps, fold_bullet_columns, join_split_tables
 
 
 def normalize(doc: Document, *, keep_toc: bool = False) -> Document:
@@ -42,6 +42,8 @@ def normalize(doc: Document, *, keep_toc: bool = False) -> Document:
     doc = group_multipart(doc)
     doc = fold_bullet_columns(doc)
     doc = join_split_tables(doc)
+    # Last of the table steps, which rely on gaps being visible as missing cells.
+    doc = fill_gaps(doc)
     # Before splitting lists: word positions belong to the paragraph as the PDF has it.
     doc = crop_formulas(doc)
     doc = split_bullets(doc)
@@ -191,7 +193,7 @@ def restore_change_markers(doc: Document) -> Document:
 # --- Lists
 
 _BULLET_AT = re.compile(rf"(?:^|(?<=\s))[{BULLETS}](?=\s)")
-_DASH_START = re.compile(r"^([-–—])\s+(?=\S)")
+_MARK_START = re.compile(rf"^([-–—{MIDDLE_DOT}])\s+(?=\S)")
 
 
 def split_bullets(doc: Document) -> Document:
@@ -207,11 +209,12 @@ def split_bullets(doc: Document) -> Document:
 def _split_item(block: Paragraph | ListItem) -> list[Block]:
     text = plain(block.runs)
     depth = block.depth if isinstance(block, ListItem) else 0
-    if isinstance(block, ListItem) and block.marker in BULLETS:
+    if isinstance(block, ListItem) and is_bullet(block.marker):
         block = replace(block, marker=BULLET)
-    if isinstance(block, Paragraph) and (m := _DASH_START.match(text)):
+    if isinstance(block, Paragraph) and (m := _MARK_START.match(text)):
         runs = slice_runs(block.runs, m.end())
-        return [ListItem(runs, block.sources, m[1], words=block.words)]
+        marker = BULLET if is_bullet(m[1]) else m[1]
+        return [ListItem(runs, block.sources, marker, words=block.words)]
     marks = [m.start() for m in _BULLET_AT.finditer(text)]
     if not marks:
         return [block]

@@ -37,8 +37,12 @@ def test_no_margin_text_in_the_body_and_printed_pages_known(document):
 
 
 def test_list_items(document):
-    found = [text_of(b) for b in document.blocks if isinstance(b, ListItem)]
-    assert found == ["wind from any direction", "snow on the roof", "own weight"]
+    found = [(b.marker, text_of(b)) for b in document.blocks if isinstance(b, ListItem)]
+    assert found == [
+        ("•", "wind from any direction"),
+        ("•", "snow on the roof"),
+        ("•", "own weight"),
+    ]
 
 
 def test_tables(document):
@@ -46,7 +50,11 @@ def test_tables(document):
     assert [plain(c.runs) for c in joined.cells if c.col == 0] == [
         "Load", "Wind", "Snow", "Ice", "Dead", "Live",
     ]  # fmt: skip
-    assert next(c for c in spans.cells if plain(c.runs) == "Strength").colspan == 2
+    header = {plain(c.runs): (c.row, c.col, c.rowspan, c.colspan) for c in spans.cells if c.header}
+    assert header == {
+        "Material": (0, 0, 2, 1), "Strength": (0, 1, 1, 2),
+        "Min": (1, 1, 1, 1), "Max": (1, 2, 1, 1),
+    }  # fmt: skip
 
 
 def test_scanned_page_is_read_and_reported(parser, pdfs, tmp_path):

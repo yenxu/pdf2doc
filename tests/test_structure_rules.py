@@ -171,3 +171,42 @@ def test_sentence_about_a_figure_is_not_its_caption():
 def test_distant_uncaptioned_figure_is_not_a_part():
     d = normalize(doc(fig(top=100), fig(top=600), para("Figure 1 — A", top=705)))
     assert len(d.blocks) == 2
+
+
+def docling_header(material_top):
+    """Table 2 of the sample as Docling reports it: no cell above or below "Material"."""
+
+    def cell(row, col, text, top, **kw):
+        left = 77 + 150 * col
+        return Cell(row, col, runs(text), source=src(3, top, left, left + 40, 10), **kw)
+
+    material_row = 0 if material_top < 245 else 1
+    return Table(
+        (
+            cell(material_row, 0, "Material", material_top, header=True),
+            cell(0, 1, "Strength", 232, colspan=2, header=True),
+            cell(1, 1, "Min", 252, header=True), cell(1, 2, "Max", 252, header=True),
+            cell(2, 0, "Steel", 272), cell(2, 1, "235", 272), cell(2, 2, "460", 272),
+        ),
+        3, 3, (src(3, 225, 72, 422, 60),),
+    )  # fmt: skip
+
+
+@pytest.mark.parametrize("top", [240, 246])
+def test_label_centred_over_two_rows_gets_its_span_back(top):
+    out = only(normalize(doc(docling_header(top))))
+    material = next(c for c in out.cells if plain(c.runs) == "Material")
+    assert (material.row, material.rowspan) == (0, 2)
+
+
+def test_cell_in_line_with_its_row_keeps_it_and_the_gap_is_filled():
+    out = only(normalize(doc(docling_header(252))))
+    material = next(c for c in out.cells if plain(c.runs) == "Material")
+    assert (material.row, material.rowspan) == (1, 1)
+    # Without a cell in the gap, HTML would shift the rest of the row to the left.
+    assert Cell(0, 0, (), header=True) in out.cells
+
+
+def test_table_without_gaps_is_left_alone():
+    t = table([["a", "b"], ["c", ""]])
+    assert only(normalize(doc(t))) == t

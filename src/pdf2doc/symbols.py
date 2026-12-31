@@ -7,6 +7,9 @@ import re
 # U+F0xx are Symbol/Wingdings bullets that PDFs expose as private-use characters.
 BULLETS = "•▪◦‣●○■□\uf0b7\uf0a7\uf0d8\uf0fc\uf06f"
 BULLET = "•"
+# Docling reports "•" as a middle dot. That is also the multiplication sign ("N · m"), so it
+# counts as a bullet only where it stands alone or first, never inside text.
+MIDDLE_DOT = "·"
 
 _GARBLED = re.compile(r"GLYPH<[^>]*>|/g(?:id)?\d+\b|\(cid:\d+\)|[\ue000-\uf8ff\ufffd\x00-\x08]")
 _STRONG_MATH = re.compile(r"[∑∏∫√∂∇]")
@@ -14,7 +17,7 @@ _STRONG_MATH = re.compile(r"[∑∏∫√∂∇]")
 
 def is_bullet(text: str) -> bool:
     text = text.strip()
-    return len(text) == 1 and text in BULLETS
+    return len(text) == 1 and text in BULLETS + MIDDLE_DOT
 
 
 def is_garbled(text: str) -> bool:
