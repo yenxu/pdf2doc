@@ -1,0 +1,72 @@
+{% macro list(items) %}
+<ul>
+{% for node in items %}
+<li {{ trace(node.index, node.item) }}{% if node.item.marker != "•" %} class="marked"><span class="marker">{{ node.item.marker }}</span> {% else %}>{% endif %}{{ node.item.runs | runs }}{% if node.children %}
+
+{{ list(node.children) }}{% endif %}</li>
+{% endfor %}
+</ul>
+{% endmacro %}
+{% macro caption(block) %}
+{% if block.caption %}
+<figcaption>{{ block.caption | runs }}</figcaption>
+{% endif %}
+{% endmacro %}
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ doc.title }}</title>
+<style>
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 50rem; margin: 2rem auto; padding: 0 1rem; }
+img { max-width: 100%; vertical-align: middle; }
+table { border-collapse: collapse; margin: 1rem 0; }
+caption, figcaption { font-weight: 600; text-align: left; margin: .5rem 0; }
+th, td { border: 1px solid #999; padding: .25rem .5rem; text-align: left; vertical-align: top; }
+th { background: #f2f2f2; }
+figure { margin: 1rem 0; }
+.parts { display: flex; flex-wrap: wrap; gap: 1rem; }
+li.marked { list-style: none; }
+.footnote { font-size: .875rem; }
+.toc { margin: 0; }
+pre { overflow-x: auto; }
+</style>
+</head>
+<body>
+{% for node in nodes %}
+{% set b = node.block %}
+{% if node.kind == "List" %}
+{{ list(node["items"]) -}}
+{% elif node.kind == "Heading" %}
+{% set tag = "h" ~ (b.level or 1) %}
+<{{ tag }} {{ trace(node.index, b) }}{% if b.level == 0 %} class="title"{% endif %}{% if b.number %} data-number="{{ b.number }}"{% endif %}>{{ b.runs | runs }}</{{ tag }}>
+{% elif node.kind == "Paragraph" and b.role == "code" %}
+<pre {{ trace(node.index, b) }}><code>{% for r in b.runs %}{{ r.text }}{% endfor %}</code></pre>
+{% elif node.kind == "Paragraph" %}
+<p {{ trace(node.index, b) }}{% if b.role != "body" %} class="{{ b.role }}"{% endif %}>{{ b.runs | runs }}</p>
+{% elif node.kind == "Formula" %}
+<p {{ trace(node.index, b) }} class="formula">{% for s in b.sources %}{{ image(s, readable(b.text, s)) }}{% endfor %}</p>
+{% elif node.kind == "Figure" %}
+<figure {{ trace(node.index, b) }}>
+{% if b.caption_above %}{{ caption(b) }}{% endif %}
+<div class="parts">
+{% for part in b.parts %}
+<div>{{ image(part.source, "Figure on page " ~ part.source.page) }}{% if part.label %}<br>{{ part.label | runs }}{% endif %}</div>
+{% endfor %}
+</div>
+{% if not b.caption_above %}{{ caption(b) }}{% endif %}
+</figure>
+{% elif node.kind == "Table" %}
+<table {{ trace(node.index, b) }}>
+{% if b.caption %}
+<caption>{{ b.caption | runs }}</caption>
+{% endif %}
+{% for row in rows(b) %}
+<tr>{% for c in row %}{% set t = "th" if c.header else "td" %}<{{ t }}{% if c.rowspan > 1 %} rowspan="{{ c.rowspan }}"{% endif %}{% if c.colspan > 1 %} colspan="{{ c.colspan }}"{% endif %}>{{ c.runs | runs }}</{{ t }}>{% endfor %}</tr>
+{% endfor %}
+</table>
+{% endif %}
+{% endfor %}
+</body>
+</html>
