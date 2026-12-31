@@ -2,10 +2,15 @@
 
 import io
 import json
+import os
+import re
+import signal
+import subprocess
 import threading
 import urllib.error
 import urllib.request
 import zipfile
+from pathlib import Path
 
 import docx
 import pytest
@@ -108,3 +113,23 @@ def test_other_websites_cannot_use_the_app(url, sample, headers):
 def test_only_this_computer_can_connect(tmp_path):
     with create_server(fake_parser, tmp_path) as server:
         assert server.server_address[0] == "127.0.0.1"
+
+
+@pytest.mark.parametrize("stop", [signal.SIGINT, signal.SIGHUP])
+def test_double_click_file_starts_the_app_and_cleans_up(stop, tmp_path):
+    """SIGHUP is what the app gets when its Terminal window is closed."""
+    launcher = Path(__file__).parent.parent / "pdf2doc.command"
+    # Finder starts it in the home folder; BROWSER=true keeps a real browser from opening.
+    env = {**os.environ, "BROWSER": "true", "TMPDIR": str(tmp_path), "PYTHONUNBUFFERED": "1"}
+    process = subprocess.Popen(
+        [launcher], cwd=tmp_path, env=env, stdout=subprocess.PIPE, text=True, start_new_session=True
+    )
+    try:
+        line = next(text for text in process.stdout if "http://" in text)
+        assert request(re.search(r"http://[\d.]+:\d+", line)[0])[0] == 200
+        os.killpg(process.pid, stop)
+        process.communicate(timeout=20)
+    finally:
+        if process.poll() is None:
+            os.killpg(process.pid, signal.SIGKILL)
+    assert not list(tmp_path.glob("pdf2doc-*"))

@@ -16,11 +16,13 @@ The models are cached in `~/.cache/docling/models`. Set `DOCLING_ARTIFACTS_PATH`
 
 ## Use
 
-As an app, with a page where you drop a PDF and press Convert:
+As an app, with a page where you drop a PDF and press Convert: double-click `pdf2doc.command` in Finder, or run
 
 ```sh
 uv run pdf2doc app
 ```
+
+Close the Terminal window to stop it.
 
 The page is served by the same program, to this computer only. HTML results come as a zip with their images.
 

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import signal
 import tempfile
 import threading
 import uuid
@@ -26,6 +27,8 @@ _HOST = "127.0.0.1"
 
 
 def run(parser: Parser, announce: Callable[[str], None], *, open_browser: bool = True) -> None:
+    # Closing the Terminal window must clean up just like Ctrl+C does.
+    signal.signal(signal.SIGHUP, signal.default_int_handler)
     # Uploads and results live only as long as the app; the browser saves what is downloaded.
     with tempfile.TemporaryDirectory(prefix="pdf2doc-") as work:
         with create_server(parser, Path(work)) as server:
