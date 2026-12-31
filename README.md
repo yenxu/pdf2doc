@@ -1,39 +1,69 @@
 # pdf2doc
 
-Converts PDF to HTML or Word on your own computer, using [Docling](https://github.com/docling-project/docling).
-No cloud, no external LLM.
+Turn a PDF into a Word document or a web page (HTML). Drop the file on a page, press **Convert**, and download the result.
 
-## Install
+> **🔒 Your files stay on your computer.** Nothing is uploaded to the internet. The page opens in your browser, but it is run by your own computer, and no one else can reach it. The internet is only used to install the program.
 
-Works on macOS (Apple Silicon) and Windows. Needs [uv](https://docs.astral.sh/uv/).
+## First time: install
 
-```sh
-uv sync
-uv run docling-tools models download layout tableformer            # macOS
-uv run docling-tools models download layout tableformer rapidocr   # Windows
-```
+You do this once. It downloads a lot, so it can take several minutes.
 
-Download the models once; it is the only step that uses the network. They are cached in `.cache/docling/models` in your home folder. Set `DOCLING_ARTIFACTS_PATH` to use another folder.
+**1. Get the program.** On the [GitHub page](https://github.com/yenxu/pdf2doc), press **Code**, then **Download ZIP**. Unzip it and put the folder where you want to keep it.
 
-## Use
+**2. Install uv**, a small helper that installs everything else. Open **Terminal** (Mac) or **PowerShell** (Windows), paste the line for your computer and press Enter:
 
-As an app, with a page where you drop a PDF and press Convert: double-click `pdf2doc.command` (macOS) or `pdf2doc.bat` (Windows), or run
+| | |
+|---|---|
+| Mac | `curl -LsSf https://astral.sh/uv/install.sh \| sh` |
+| Windows | `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 \| iex"` |
 
-```sh
-uv run pdf2doc app
-```
+**3. Download the models that read the PDF.** Close the window and open a new one. Type `cd` and a space, drag the pdf2doc folder into the window, and press Enter. Then paste:
 
-Close the terminal window to stop it.
+| | |
+|---|---|
+| Mac | `uv run docling-tools models download layout tableformer` |
+| Windows | `uv run docling-tools models download layout tableformer rapidocr` |
 
-The page is served by the same program, to this computer only. HTML results come as a zip with their images.
+## Every time: start
 
-In the terminal:
+1. Open the pdf2doc folder and double-click **`pdf2doc.command`** (Mac) or **`pdf2doc.bat`** (Windows).
+2. A text window opens, and then the page appears in your browser.
+3. Drop a PDF on the page, choose **Word** or **HTML**, and press **Convert**.
+4. Press **Download**. An HTML result is a zip file with the page and its images.
+5. When you are done, stop the program: close the text window on a Mac, or press **Ctrl+C** in it on Windows.
+
+The first PDF takes a little longer than the next ones.
+
+## If something goes wrong
+
+| Problem | What to do |
+|---|---|
+| The Mac says the file cannot be opened | Open **System Settings → Privacy & Security**, scroll down and press **Open Anyway** |
+| Windows shows "Windows protected your PC" | Press **More info**, then **Run anyway** |
+| "uv is not installed" | Do step 2 again, then open a new window |
+| "Docling models not found" | Do step 3 again |
+| The result has a warning | Compare that place with the PDF. Joined tables and scanned pages are the usual ones |
+
+---
+
+# Technical information
+
+The rest is for those who are interested. You do not need it to use the program.
+
+## Privacy
+
+- The page is served on `127.0.0.1`, which only your own computer can reach. Requests from other websites are rejected.
+- Conversion runs with [Docling](https://github.com/docling-project/docling)'s local models, in offline mode and with remote services turned off. No external LLM is used.
+- The app keeps the PDF and the result in a temporary folder and deletes it when it stops. If Windows closes the app before that, the folder is deleted at the first start after 24 hours.
+
+## Command line
 
 ```sh
 uv run pdf2doc convert report.pdf --to html
 uv run pdf2doc convert report.pdf --to docx --out converted/
 uv run pdf2doc convert folder-of-pdfs/ --to docx --out converted/
-uv run pdf2doc convert --help                             # all options
+uv run pdf2doc convert --help                # all options
+uv run pdf2doc app                           # the page, same as double-clicking
 ```
 
 For `report.pdf` you get, next to the PDF or in `--out`:
@@ -54,6 +84,8 @@ The exit code is 0 only if every file was converted. In a folder run, one bad fi
 - `--formulas latex` is not supported yet.
 - Pages without a text layer are read with OCR (built into macOS, RapidOCR on Windows) and listed as warnings.
 - Tables that go on over a page break are joined, with a warning so you can check them.
+- Models are cached in `.cache/docling/models` in your home folder. Set `DOCLING_ARTIFACTS_PATH` to use another folder.
+- Runs on macOS (Apple Silicon) and Windows.
 
 ## How it works
 
