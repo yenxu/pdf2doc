@@ -30,10 +30,7 @@ _LEFTOVER_AGE = 24 * 60 * 60
 
 
 def run(parser: Parser, announce: Callable[[str], None], *, open_browser: bool = True) -> None:
-    # Closing the Terminal window must clean up just like Ctrl+C does.
-    for name in ("SIGHUP", "SIGBREAK"):  # macOS and Linux, Windows
-        if hasattr(signal, name):
-            signal.signal(getattr(signal, name), signal.default_int_handler)
+    _stop_on_signals()
     _remove_leftovers(Path(tempfile.gettempdir()))
     # Uploads and results live only as long as the app; the browser saves what is downloaded.
     # Windows refuses to delete a file that is still open somewhere, which is no reason to crash.
@@ -47,6 +44,23 @@ def run(parser: Parser, announce: Callable[[str], None], *, open_browser: bool =
                 server.serve_forever()
             except KeyboardInterrupt:
                 pass
+
+
+def _stop_on_signals() -> None:
+    """Closing the terminal window must clean up just like Ctrl+C does."""
+    # SIGHUP exists on macOS and Linux, SIGBREAK on Windows.
+    names = [n for n in ("SIGINT", "SIGHUP", "SIGBREAK") if hasattr(signal, n)]
+    numbers = [getattr(signal, n) for n in names]
+
+    def stop(number: int, frame: object) -> None:
+        # The signal can come twice, directly and passed on by uv. The second one would
+        # interrupt the deletion of the uploads.
+        for n in numbers:
+            signal.signal(n, signal.SIG_IGN)
+        raise KeyboardInterrupt
+
+    for n in numbers:
+        signal.signal(n, stop)
 
 
 def _remove_leftovers(temp: Path) -> None:

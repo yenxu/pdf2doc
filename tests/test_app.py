@@ -18,7 +18,7 @@ import docx
 import pytest
 from fakes import fake_parser
 
-from pdf2doc.app import _remove_leftovers, create_server
+from pdf2doc.app import _remove_leftovers, _stop_on_signals, create_server
 
 
 @pytest.fixture
@@ -165,3 +165,18 @@ def test_only_old_leftovers_are_removed(tmp_path):
         os.utime(folder, (two_days_ago, two_days_ago))
     _remove_leftovers(tmp_path)
     assert [p.exists() for p in (old, new, other)] == [False, True, True]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows cannot raise these signals safely")
+@pytest.mark.parametrize("again", [signal.SIGINT, signal.Signals(1)])
+def test_a_second_stop_signal_cannot_interrupt_the_clean_up(again):
+    # A closing window reaches the app twice: directly, and passed on by uv.
+    before = {s: signal.getsignal(s) for s in (signal.SIGINT, signal.Signals(1))}
+    try:
+        _stop_on_signals()
+        with pytest.raises(KeyboardInterrupt):
+            signal.raise_signal(signal.Signals(1))
+        signal.raise_signal(again)
+    finally:
+        for number, handler in before.items():
+            signal.signal(number, handler)
