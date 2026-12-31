@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pdf2doc</title>
+<link rel="icon" href="data:,">
+<style>
+:root { color-scheme: light dark; --line: light-dark(#b8bec7, #555c66); --accent: light-dark(#1f5fbf, #8ab4f8);
+  --soft: light-dark(#eef4fd, #1e2836); --bad: light-dark(#b3261e, #f2b8b5); --muted: light-dark(#59616c, #a8b0bb); }
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 34rem; margin: 12vh auto 2rem; padding: 0 1.25rem; }
+h1 { font-size: 1.5rem; margin: 0 0 1.25rem; }
+#drop { display: block; border: 2px dashed var(--line); border-radius: 10px; padding: 3rem 1rem; text-align: center; cursor: pointer; overflow-wrap: anywhere; }
+#drop:hover, #drop.over { border-color: var(--accent); background: var(--soft); }
+#drop:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+#drop.chosen { border-style: solid; }
+#file { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.muted { color: var(--muted); }
+.row { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; margin: 1.25rem 0; padding: 0; border: 0; }
+button, .download { font: inherit; font-weight: 600; border: 0; border-radius: 8px; padding: .7rem 1.4rem; background: var(--accent); color: light-dark(#fff, #10233f); cursor: pointer; text-decoration: none; display: inline-block; }
+button:disabled { opacity: .45; cursor: default; }
+#status { margin-top: 1.5rem; }
+.error { color: var(--bad); overflow-wrap: anywhere; }
+ul { padding-left: 1.25rem; }
+</style>
+</head>
+<body>
+<h1>Convert a PDF</h1>
+<form id="form">
+<label id="drop"><input type="file" id="file" accept=".pdf,application/pdf"><span id="name">Drop a PDF here, or click to choose one</span></label>
+<fieldset class="row">
+<label><input type="radio" name="to" value="docx" checked> Word</label>
+<label><input type="radio" name="to" value="html"> HTML</label>
+<label><input type="checkbox" id="toc"> Keep table of contents</label>
+</fieldset>
+<button id="go" disabled>Convert</button>
+</form>
+<div id="status" role="status"></div>
+<script>
+const $ = id => document.getElementById(id);
+let file = null, busy = false;
+
+function show(...nodes) { $("status").replaceChildren(...nodes); }
+// textContent only: file names and messages come from the PDF.
+function el(tag, text, cls) { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; return e; }
+
+function choose(files) {
+  if (busy || !files.length) return;
+  if (files.length > 1) return show(el("p", "Please choose one PDF at a time.", "error"));
+  if (!/\.pdf$/i.test(files[0].name)) return show(el("p", `${files[0].name} is not a PDF file.`, "error"));
+  file = files[0];
+  $("name").textContent = file.name;
+  $("drop").classList.add("chosen");
+  $("go").disabled = false;
+  show();
+}
+
+$("file").onchange = e => { choose(e.target.files); e.target.value = ""; };
+// The whole window takes the drop: a near miss would otherwise make the browser open the PDF.
+addEventListener("dragover", e => { e.preventDefault(); $("drop").classList.add("over"); });
+addEventListener("dragleave", e => { if (!e.relatedTarget) $("drop").classList.remove("over"); });
+addEventListener("drop", e => { e.preventDefault(); $("drop").classList.remove("over"); choose(e.dataTransfer.files); });
+
+$("form").onsubmit = async e => {
+  e.preventDefault();
+  if (!file || busy) return;
+  busy = true; $("go").disabled = true;
+  const started = Date.now(), wait = el("p", "Converting…", "muted");
+  show(wait);
+  const timer = setInterval(() => wait.textContent = `Converting… ${Math.round((Date.now() - started) / 1000)} s`, 1000);
+  const query = new URLSearchParams({ name: file.name, to: document.querySelector("[name=to]:checked").value, keep_toc: $("toc").checked ? 1 : 0 });
+  try {
+    const response = await fetch(`/convert?${query}`, { method: "POST", body: file });
+    const answer = await response.json();
+    if (!response.ok) return show(el("p", answer.error, "error"));
+    const link = el("a", `Download ${answer.name}`, "download");
+    link.href = answer.url;
+    const nodes = [link];
+    if (answer.warnings.length) {
+      const list = el("ul", "");
+      list.append(...answer.warnings.map(w => el("li", w)));
+      nodes.push(el("p", "Please check:"), list);
+    }
+    show(...nodes);
+  } catch {
+    show(el("p", "No contact with pdf2doc. Is it still running in the terminal?", "error"));
+  } finally {
+    clearInterval(timer);
+    busy = false; $("go").disabled = false;
+  }
+};
+</script>
+</body>
+</html>

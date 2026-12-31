@@ -9,7 +9,7 @@ from typing import Annotated
 import typer
 
 from pdf2doc.convert import Format, Parser, convert_file
-from pdf2doc.errors import ConvertError
+from pdf2doc.errors import ConvertError, describe
 
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False)
 
@@ -54,8 +54,7 @@ def convert(
             if debug and not isinstance(exc, ConvertError):
                 raise
             failed += 1
-            detail = str(exc) if isinstance(exc, ConvertError) else f"{path.name}: {exc!r}"
-            typer.echo(f"Error: {detail}", err=True)
+            typer.echo(f"Error: {describe(exc, path.name)}", err=True)
             continue
         typer.echo(str(target))
         for warning in warnings:
@@ -64,6 +63,14 @@ def convert(
         if len(files) > 1:
             typer.echo(f"{failed} of {len(files)} files failed.", err=True)
         raise typer.Exit(1)
+
+
+@app.command("app")
+def app_command() -> None:
+    """Open a page where you can drop a PDF and convert it."""
+    from pdf2doc.app import run
+
+    run(_parser(), lambda url: typer.echo(f"pdf2doc is open at {url}. Press Ctrl+C to stop."))
 
 
 def _pdf_files(source: Path) -> list[Path]:

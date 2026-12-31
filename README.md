@@ -1,7 +1,7 @@
 # pdf2doc
 
 Converts PDF to HTML or Word on your own computer, using [Docling](https://github.com/docling-project/docling).
-No server, no cloud, no external LLM.
+No cloud, no external LLM.
 
 ## Install
 
@@ -15,6 +15,16 @@ uv run docling-tools models download layout tableformer   # once; the only step 
 The models are cached in `~/.cache/docling/models`. Set `DOCLING_ARTIFACTS_PATH` to use another folder.
 
 ## Use
+
+As an app, with a page where you drop a PDF and press Convert:
+
+```sh
+uv run pdf2doc app
+```
+
+The page is served by the same program, to this computer only. HTML results come as a zip with their images.
+
+In the terminal:
 
 ```sh
 uv run pdf2doc convert report.pdf --to html
