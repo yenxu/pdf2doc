@@ -1,0 +1,27 @@
+name: Windows
+on:
+  push:
+    branches: [main]
+    paths: ["src/**", "tests/**", "pdf2doc.bat", "pyproject.toml", "uv.lock", ".github/workflows/windows.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run pytest
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/docling/models
+          key: docling-models-${{ hashFiles('uv.lock') }}
+      - run: uv run docling-tools models download layout tableformer rapidocr
+      - run: uv run pytest -m docling

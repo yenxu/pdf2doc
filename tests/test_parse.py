@@ -88,4 +88,19 @@ def test_table_without_cells_falls_back_to_an_image(raw):
 def test_missing_models_say_how_to_get_them(monkeypatch, tmp_path):
     monkeypatch.setenv("DOCLING_ARTIFACTS_PATH", str(tmp_path))
     with pytest.raises(ConvertError, match="docling-tools models download"):
-        parse._models_dir()
+        parse._models_dir(ocr=False)
+
+
+@pytest.mark.parametrize("needs_models", [True, False])
+def test_missing_ocr_models_matter_only_where_they_are_used(monkeypatch, tmp_path, needs_models):
+    for name in ("docling-layout-heron", "docling-models"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "model.safetensors").touch()
+    monkeypatch.setenv("DOCLING_ARTIFACTS_PATH", str(tmp_path))
+    monkeypatch.setattr(parse, "_NEEDS_OCR_MODELS", needs_models)
+    assert parse._models_dir(ocr=False) == tmp_path
+    if needs_models:
+        with pytest.raises(ConvertError, match="models not found"):
+            parse._models_dir(ocr=True)
+    else:
+        assert parse._models_dir(ocr=True) == tmp_path

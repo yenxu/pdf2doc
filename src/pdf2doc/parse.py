@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -51,7 +52,11 @@ from pdf2doc.model import (
 from pdf2doc.pdf import read_pages
 from pdf2doc.symbols import is_garbled
 
-MODEL_COMMAND = "docling-tools models download layout tableformer"
+# macOS has text recognition built in; elsewhere Docling uses RapidOCR, which has models too.
+_NEEDS_OCR_MODELS = sys.platform != "darwin"
+MODEL_COMMAND = "docling-tools models download layout tableformer" + (
+    " rapidocr" if _NEEDS_OCR_MODELS else ""
+)
 _MODEL_FOLDERS = ("*docling-layout*", "*docling-models*")
 _ROLES = {
     DocItemLabel.FOOTNOTE: Role.FOOTNOTE,
@@ -96,7 +101,7 @@ class DoclingParser:
 
 
 def _build_converter(*, ocr: bool) -> Any:
-    models = _models_dir()
+    models = _models_dir(ocr=ocr)
     # Set before Docling loads: a conversion must never reach the network.
     os.environ["HF_HUB_OFFLINE"] = "1"
     logging.getLogger("docling").setLevel(logging.ERROR)
@@ -112,12 +117,15 @@ def _build_converter(*, ocr: bool) -> Any:
     )
 
 
-def _models_dir() -> Path:
+def _models_dir(*, ocr: bool) -> Path:
     from docling.datamodel.settings import settings
 
     folder = Path(os.environ.get("DOCLING_ARTIFACTS_PATH") or settings.cache_dir / "models")
     # The folders can exist after a broken download, so look for the weights themselves.
-    if not all(any(folder.glob(f"{name}/**/*.safetensors")) for name in _MODEL_FOLDERS):
+    found = all(any(folder.glob(f"{name}/**/*.safetensors")) for name in _MODEL_FOLDERS)
+    if ocr and _NEEDS_OCR_MODELS:
+        found = found and (folder / "RapidOcr").is_dir()
+    if not found:
         raise ConvertError(
             f"Docling models not found in {folder}. Download them once with: uv run {MODEL_COMMAND}"
         )

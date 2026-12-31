@@ -5,24 +5,25 @@ No cloud, no external LLM.
 
 ## Install
 
-Needs [uv](https://docs.astral.sh/uv/).
+Works on macOS (Apple Silicon) and Windows. Needs [uv](https://docs.astral.sh/uv/).
 
 ```sh
 uv sync
-uv run docling-tools models download layout tableformer   # once; the only step that uses the network
+uv run docling-tools models download layout tableformer            # macOS
+uv run docling-tools models download layout tableformer rapidocr   # Windows
 ```
 
-The models are cached in `~/.cache/docling/models`. Set `DOCLING_ARTIFACTS_PATH` to use another folder.
+Download the models once; it is the only step that uses the network. They are cached in `.cache/docling/models` in your home folder. Set `DOCLING_ARTIFACTS_PATH` to use another folder.
 
 ## Use
 
-As an app, with a page where you drop a PDF and press Convert: double-click `pdf2doc.command` in Finder, or run
+As an app, with a page where you drop a PDF and press Convert: double-click `pdf2doc.command` (macOS) or `pdf2doc.bat` (Windows), or run
 
 ```sh
 uv run pdf2doc app
 ```
 
-Close the Terminal window to stop it.
+Close the terminal window to stop it.
 
 The page is served by the same program, to this computer only. HTML results come as a zip with their images.
 
@@ -51,7 +52,7 @@ The exit code is 0 only if every file was converted. In a folder run, one bad fi
 
 - Formulas become images, also in table cells. In running text this happens only where the PDF has no readable characters.
 - `--formulas latex` is not supported yet.
-- Pages without a text layer are read with OCR (macOS's built-in text recognition) and listed as warnings.
+- Pages without a text layer are read with OCR (built into macOS, RapidOCR on Windows) and listed as warnings.
 - Tables that go on over a page break are joined, with a warning so you can check them.
 
 ## How it works

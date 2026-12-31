@@ -6,7 +6,9 @@ import os
 import re
 import signal
 import subprocess
+import sys
 import threading
+import time
 import urllib.error
 import urllib.request
 import zipfile
@@ -16,7 +18,7 @@ import docx
 import pytest
 from fakes import fake_parser
 
-from pdf2doc.app import create_server
+from pdf2doc.app import _remove_leftovers, create_server
 
 
 @pytest.fixture
@@ -115,7 +117,8 @@ def test_only_this_computer_can_connect(tmp_path):
         assert server.server_address[0] == "127.0.0.1"
 
 
-@pytest.mark.parametrize("stop", [signal.SIGINT, signal.SIGHUP])
+@pytest.mark.skipif(sys.platform == "win32", reason="pdf2doc.command is for macOS")
+@pytest.mark.parametrize("stop", ["SIGINT", "SIGHUP"])
 def test_double_click_file_starts_the_app_and_cleans_up(stop, tmp_path):
     """SIGHUP is what the app gets when its Terminal window is closed."""
     launcher = Path(__file__).parent.parent / "pdf2doc.command"
@@ -127,9 +130,38 @@ def test_double_click_file_starts_the_app_and_cleans_up(stop, tmp_path):
     try:
         line = next(text for text in process.stdout if "http://" in text)
         assert request(re.search(r"http://[\d.]+:\d+", line)[0])[0] == 200
-        os.killpg(process.pid, stop)
+        os.killpg(process.pid, signal.Signals[stop])
         process.communicate(timeout=20)
     finally:
         if process.poll() is None:
             os.killpg(process.pid, signal.SIGKILL)
     assert not list(tmp_path.glob("pdf2doc-*"))
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="pdf2doc.bat is for Windows")
+def test_double_click_file_starts_the_app_on_windows(tmp_path):
+    launcher = Path(__file__).parent.parent / "pdf2doc.bat"
+    process = subprocess.Popen(
+        ["cmd", "/c", str(launcher)],
+        cwd=tmp_path,
+        env={**os.environ, "PYTHONUNBUFFERED": "1"},
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        line = next(text for text in process.stdout if "http://" in text)
+        assert request(re.search(r"http://[\d.]+:\d+", line)[0])[0] == 200
+    finally:
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True)
+
+
+def test_only_old_leftovers_are_removed(tmp_path):
+    old, new, other = (tmp_path / n for n in ("pdf2doc-app-a", "pdf2doc-app-b", "something"))
+    for folder in (old, new, other):
+        folder.mkdir()
+    two_days_ago = time.time() - 2 * 24 * 60 * 60
+    for folder in (old, other):
+        os.utime(folder, (two_days_ago, two_days_ago))
+    _remove_leftovers(tmp_path)
+    assert [p.exists() for p in (old, new, other)] == [False, True, True]

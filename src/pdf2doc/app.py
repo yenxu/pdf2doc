@@ -11,6 +11,7 @@ import shutil
 import signal
 import tempfile
 import threading
+import time
 import uuid
 import webbrowser
 from collections.abc import Callable
@@ -24,13 +25,19 @@ from pdf2doc.convert import Format, Parser, convert_file
 from pdf2doc.errors import ConvertError, describe
 
 _HOST = "127.0.0.1"
+_PREFIX = "pdf2doc-app-"
+_LEFTOVER_AGE = 24 * 60 * 60
 
 
 def run(parser: Parser, announce: Callable[[str], None], *, open_browser: bool = True) -> None:
     # Closing the Terminal window must clean up just like Ctrl+C does.
-    signal.signal(signal.SIGHUP, signal.default_int_handler)
+    for name in ("SIGHUP", "SIGBREAK"):  # macOS and Linux, Windows
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), signal.default_int_handler)
+    _remove_leftovers(Path(tempfile.gettempdir()))
     # Uploads and results live only as long as the app; the browser saves what is downloaded.
-    with tempfile.TemporaryDirectory(prefix="pdf2doc-") as work:
+    # Windows refuses to delete a file that is still open somewhere, which is no reason to crash.
+    with tempfile.TemporaryDirectory(prefix=_PREFIX, ignore_cleanup_errors=True) as work:
         with create_server(parser, Path(work)) as server:
             url = f"http://{_HOST}:{server.server_port}"
             announce(url)
@@ -40,6 +47,14 @@ def run(parser: Parser, announce: Callable[[str], None], *, open_browser: bool =
                 server.serve_forever()
             except KeyboardInterrupt:
                 pass
+
+
+def _remove_leftovers(temp: Path) -> None:
+    """Windows may kill the app before it cleans up, and the uploads can be confidential."""
+    for folder in temp.glob(f"{_PREFIX}*"):
+        # Younger ones may belong to another window that is still open.
+        if time.time() - folder.stat().st_mtime > _LEFTOVER_AGE:
+            shutil.rmtree(folder, ignore_errors=True)
 
 
 def create_server(parser: Parser, work: Path) -> ThreadingHTTPServer:
@@ -79,7 +94,6 @@ class _App:
             target, warnings = convert_file(
                 source, Format(to), out, self._parser, keep_toc=keep_toc
             )
-        source.unlink()
         if target.suffix == ".html":
             # The page needs its images beside it, and a browser downloads only one file.
             target = Path(shutil.make_archive(str(folder / target.stem), "zip", out))
